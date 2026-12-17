@@ -1,4 +1,4 @@
-import os, json, time, html, urllib.request
+import os, json, time, html, urllib.request, urllib.error
 from datetime import datetime, timezone, timedelta
 
 # (كلمة البحث، أقل سعر، أعلى سعر "صيدة" بالريال) عدلها حسب خبرتك بالسوق
@@ -14,8 +14,11 @@ WATCH = [
 def post(url, body, headers={}):
     req = urllib.request.Request(url, json.dumps(body).encode(),
                                  {"Content-Type": "application/json", **headers})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:400]}")
 
 token = post("https://api.amazon.co.uk/auth/o2/token", {
     "grant_type": "client_credentials",
@@ -29,9 +32,7 @@ for words, low, high in WATCH:
     try:
         res = post("https://creatorsapi.amazon/catalog/v1/searchItems", {
             "partnerTag": os.environ["PARTNER_TAG"], "keywords": words,
-            "marketplace": "www.amazon.sa", "condition": "New",
-            "minPrice": low * 100, "maxPrice": high * 100,
-            "languagesOfPreference": ["ar_AE"],
+            "marketplace": "www.amazon.sa", "itemCount": 10,
             "resources": ["itemInfo.title", "offersV2.listings.price"]},
             {"Authorization": "Bearer " + token, "x-marketplace": "www.amazon.sa"})
         ok += 1
